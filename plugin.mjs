@@ -30,8 +30,16 @@ function refuse(code, message) {
     return new SemanticReleaseError(message, code);
 }
 
+// semantic-release generates the notes a second time when a prepare step has
+// made a commit, and what it generates last is what the release page shows. By
+// then `prepare` has emptied the file, so its text is read once, at the start.
+let written = "";
+// The tags whose summary and output are written, for the same reason.
+const reported = new Set();
+
 export async function verifyConditions(_config, { cwd, branch }) {
-    if (!handwritten(read(cwd, messages.NOTES_FILE))) {
+    written = handwritten(read(cwd, messages.NOTES_FILE));
+    if (!written) {
         throw refuse("ENOTES", messages.notesMissing());
     }
     if (branch.prerelease) {
@@ -64,7 +72,9 @@ export async function verifyRelease(_config, { cwd, branch, nextRelease, logger 
 export async function generateNotes({ notes: notesConfig, bump }, context) {
     const { cwd, env, branch, nextRelease, options } = context;
     const commits = await generateCommitNotes(notesConfig, context);
-    const notes = composeNotes(commits, handwritten(read(cwd, messages.NOTES_FILE)));
+    const notes = composeNotes(commits, written);
+    if (reported.has(nextRelease.gitTag)) return notes;
+    reported.add(nextRelease.gitTag);
 
     if (env.GITHUB_STEP_SUMMARY) {
         const footer = renderFooter(read(cwd, messages.FOOTER_FILE), nextRelease);
