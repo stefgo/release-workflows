@@ -1,0 +1,10 @@
+{
+  // Updates of semantic-release, its plugins, the actions and Node, security
+  // updates and a lock file refresh every Monday, merged once the checks are
+  // green. See https://github.com/stefgo/renovate-config.
+  //
+  // Merged here, an update reaches no project yet: they call @v1, and v1 is
+  // moved by hand (see README). The Dependency Overview in renovate-config says
+  // when main is ahead of v1.
+  extends: ["github>stefgo/renovate-config"],
+}
