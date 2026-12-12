@@ -11,6 +11,6 @@
   // (EALLOWREMOTE), so the lock file could not be refreshed. @semantic-release/npm
   // asks for npm 11 anyway.
   constraints: {
-    npm: "^11",
+    npm: "^12.0.0",
   },
 }
