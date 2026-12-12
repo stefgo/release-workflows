@@ -13,4 +13,11 @@
   constraints: {
     npm: "^11",
   },
+  packageRules: [
+    {
+      description: "Renovate offers to raise the constraint above; it stays at 11 until @semantic-release/npm takes npm 12.",
+      matchPackageNames: ["npm"],
+      allowedVersions: "<12",
+    },
+  ],
 }
