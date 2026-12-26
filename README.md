@@ -108,9 +108,19 @@ What differs between projects is an input of the called workflow:
 | `build_workflow` | images | A workflow of the project that is started on the new tag and waited for. |
 | `npm_publish` | libraries | Publishes the package to the registry of its `publishConfig`; a beta goes to the `beta` dist-tag. |
 | `version_files` | Home Assistant | JSON files besides the root `package.json` that carry the version, such as `manifest.json`. |
-| `build_command` | Home Assistant | Run after the version is written and before the commit and the tag, to build what is attached. |
-| `release_assets` | Home Assistant | Files attached to the GitHub release. |
+| `build_command` | Home Assistant | Builds what is attached, with the version already written; see [The build](#the-build). |
+| `release_assets` | Home Assistant | Files attached to the GitHub release: plain paths, no patterns. |
 | `release_name` | Home Assistant | Title of the release, such as `Log Notifier {{version}}`; the tag without it. |
+
+### The build
+
+What a build runs is code from elsewhere: the npm packages of the project and their
+install scripts. It therefore runs in a job of its own that may only read, never next to
+the token that pushes to `main`. A project with `build_command` or `npm_publish` has
+three jobs: *Version* finds the next version, *Build* writes it into the version files
+and builds, and *Release* takes over the files of `release_assets` -- in a library
+`dist` -- and nothing else. A library is published without npm scripts; `npm ci` and
+`prepublishOnly` have run in the build. The dry run builds as well.
 
 A token that may push to a protected `main` can be passed as the secret `release_token`;
 without it the workflow uses `GITHUB_TOKEN`.

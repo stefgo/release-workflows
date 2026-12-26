@@ -31,11 +31,11 @@ on:
                 type: string
                 default: ""
             build_command:
-                description: "Shell command run after the version is written and before the commit and the tag, e.g. to build what release_assets names. Sees RELEASE_VERSION."
+                description: "Shell command that builds what release_assets names, run in a job of its own that may only read, with the version already written. Sees RELEASE_VERSION."
                 type: string
                 default: ""
             release_assets:
-                description: "Files to attach to the GitHub release"
+                description: "Files to attach to the GitHub release: plain paths, no patterns"
                 type: string
                 default: ""
             release_name:
@@ -56,10 +56,130 @@ on:
                 value: ${{ jobs.release.outputs.tag }}
 
 jobs:
+    # What the project's build runs is code from elsewhere: its npm packages and
+    # their install scripts. Next to a token that may push to main, it could
+    # take the token from the memory of another process -- so it gets a job, and
+    # with it a machine, of its own that may only read. The build needs the
+    # version, which only semantic-release knows; hence three jobs. A project
+    # that builds nothing here has the last one only.
+    #
+    # Nothing of the project is run in this job. It has the permissions of the
+    # calling job, because semantic-release asks for push access in a dry run too.
+    version:
+        name: Version
+        if: ${{ inputs.build_command != '' || inputs.npm_publish }}
+        runs-on: ubuntu-latest
+        outputs:
+            next: ${{ steps.version.outputs.next }}
+
+        steps:
+            - name: Checkout the project
+              uses: actions/checkout@v7
+              with:
+                  path: project
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            # See preflight.yml for the ref.
+            - name: Checkout the release tooling
+              uses: actions/checkout@v7
+              with:
+                  repository: stefgo/release-workflows
+                  ref: v1
+                  path: tooling
+                  persist-credentials: false
+
+            # No cache in a job that may write: a build could have filled it.
+            - name: Set up Node
+              uses: actions/setup-node@v7
+              with:
+                  node-version-file: tooling/.nvmrc
+                  package-manager-cache: false
+
+            - name: Install the release tooling
+              working-directory: tooling
+              run: npm ci --omit=dev
+
+            # Without the summary: the release job writes it.
+            - name: Find the next version
+              id: version
+              working-directory: project
+              env:
+                  GITHUB_TOKEN: ${{ secrets.release_token || github.token }}
+                  NPM_TOKEN: ${{ github.token }}
+                  RELEASE_BUMP: ${{ inputs.bump }}
+                  RELEASE_BREAKING: ${{ inputs.breaking }}
+                  RELEASE_NPM_PUBLISH: ${{ inputs.npm_publish }}
+              run: |
+                  env -u GITHUB_STEP_SUMMARY "$GITHUB_WORKSPACE/tooling/node_modules/.bin/semantic-release" \
+                      --extends "$GITHUB_WORKSPACE/tooling/release.config.mjs" --dry-run
+
+    build:
+        name: Build
+        needs: version
+        if: ${{ needs.version.outputs.next != '' }}
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+
+        steps:
+            - name: Checkout the project
+              uses: actions/checkout@v7
+              with:
+                  path: project
+                  persist-credentials: false
+
+            - name: Checkout the release tooling
+              uses: actions/checkout@v7
+              with:
+                  repository: stefgo/release-workflows
+                  ref: v1
+                  path: tooling
+                  persist-credentials: false
+
+            - name: Set up Node
+              uses: actions/setup-node@v7
+              with:
+                  node-version-file: tooling/.nvmrc
+                  package-manager-cache: false
+
+            # The runner's npm is raised to the project's first, for a project
+            # that refuses another one through devEngines.
+            - name: Set up the project's npm
+              if: ${{ inputs.npm_publish }}
+              working-directory: project
+              run: npm i -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+
+            - name: Build
+              working-directory: project
+              env:
+                  RELEASE_TAG: ${{ needs.version.outputs.next }}
+                  RELEASE_NPM_PUBLISH: ${{ inputs.npm_publish }}
+                  RELEASE_VERSION_FILES: ${{ inputs.version_files }}
+                  RELEASE_BUILD_COMMAND: ${{ inputs.build_command }}
+                  RELEASE_ASSETS: ${{ inputs.release_assets }}
+              run: node "$GITHUB_WORKSPACE/tooling/build.mjs" build "$RUNNER_TEMP/release-build"
+
+            - name: Hand over what was built
+              uses: actions/upload-artifact@v7
+              with:
+                  name: release-build
+                  path: ${{ runner.temp }}/release-build
+                  include-hidden-files: true
+                  if-no-files-found: error
+                  retention-days: 1
+
     # No permissions block: the job takes what the calling job grants, and a
     # project without an image to build need not grant actions: write.
     release:
         name: Release
+        needs: [version, build]
+        # Skipped is how the two end in a project that builds nothing here, and
+        # the build when there is nothing to release.
+        if: >-
+            ${{ !cancelled()
+            && contains(fromJSON('["success", "skipped"]'), needs.version.result)
+            && contains(fromJSON('["success", "skipped"]'), needs.build.result) }}
         runs-on: ubuntu-latest
         outputs:
             tag: ${{ steps.release.outputs.tag }}
@@ -90,25 +210,33 @@ jobs:
               uses: actions/setup-node@v7
               with:
                   node-version-file: tooling/.nvmrc
-                  cache: npm
-                  cache-dependency-path: tooling/package-lock.json
+                  package-manager-cache: false
 
             - name: Install the release tooling
               working-directory: tooling
               run: npm ci --omit=dev
 
-            # Only a package that is published needs its dependencies: npm
-            # publish runs prepublishOnly, which builds. The runner's npm is
-            # raised to the project's first, for a project that refuses another
-            # one through devEngines.
-            - name: Install the project's dependencies
-              if: ${{ inputs.npm_publish && !inputs.dry_run }}
+            # Only the files the project names, whatever else was handed over.
+            - name: Fetch what was built
+              if: ${{ needs.build.result == 'success' }}
+              uses: actions/download-artifact@v8
+              with:
+                  name: release-build
+                  path: ${{ runner.temp }}/release-build
+
+            - name: Take over what was built
+              if: ${{ needs.build.result == 'success' }}
               working-directory: project
               env:
-                  NPM_TOKEN: ${{ github.token }}
-              run: |
-                  npm i -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
-                  npm ci
+                  RELEASE_NPM_PUBLISH: ${{ inputs.npm_publish }}
+                  RELEASE_ASSETS: ${{ inputs.release_assets }}
+              run: node "$GITHUB_WORKSPACE/tooling/build.mjs" take "$RUNNER_TEMP/release-build"
+
+            # As in the build job. The dependencies are not installed here.
+            - name: Set up the project's npm
+              if: ${{ inputs.npm_publish && !inputs.dry_run }}
+              working-directory: project
+              run: npm i -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
 
             # Started inside the project, configured from the tooling. NPM_TOKEN
             # is there for a project whose .npmrc refers to it -- npm refuses to
@@ -124,7 +252,9 @@ jobs:
                   RELEASE_BREAKING: ${{ inputs.breaking }}
                   RELEASE_NPM_PUBLISH: ${{ inputs.npm_publish }}
                   RELEASE_VERSION_FILES: ${{ inputs.version_files }}
-                  RELEASE_BUILD_COMMAND: ${{ inputs.build_command }}
+                  # The build has run prepublishOnly already.
+                  NPM_CONFIG_IGNORE_SCRIPTS: ${{ inputs.npm_publish }}
+                  RELEASE_BUILT_TAG: ${{ needs.version.outputs.next }}
                   RELEASE_ASSETS: ${{ inputs.release_assets }}
                   RELEASE_NAME: ${{ inputs.release_name }}
                   DRY_RUN_FLAG: ${{ inputs.dry_run && '--dry-run' || '' }}

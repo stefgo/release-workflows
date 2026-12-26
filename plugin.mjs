@@ -55,7 +55,11 @@ export async function analyzeCommits({ bump }) {
     return STEPS.includes(bump) ? bump : undefined;
 }
 
-export async function verifyRelease(_config, { cwd, branch, nextRelease, logger }) {
+export async function verifyRelease({ builtTag }, { cwd, branch, nextRelease, logger }) {
+    // What was built carries its version, see lib/build.mjs.
+    if (builtTag && builtTag !== nextRelease.gitTag) {
+        throw refuse("EBUILTVERSION", messages.builtForAnotherVersion(builtTag, nextRelease.gitTag));
+    }
     if (branch.prerelease) return;
     const missing = betasMissingFromHead(cwd);
     const covered = missing.filter(({ base }) => compareBase(base, nextRelease.version) <= 0);
@@ -94,22 +98,11 @@ export async function generateNotes({ notes: notesConfig, bump }, context) {
     return notes;
 }
 
-export async function prepare({ versionFiles, buildCommand }, { cwd, env, branch, nextRelease, logger }) {
+export async function prepare({ versionFiles }, { cwd, branch, nextRelease, logger }) {
     for (const file of versionFiles) {
         const path = join(cwd, file);
         writeFileSync(path, setVersion(file, readFileSync(path, "utf8"), nextRelease.version));
         logger.log("Wrote version %s to %s", nextRelease.version, file);
-    }
-
-    // Before the commit and the tag, so a build that fails leaves neither
-    // behind. It sees the version files as they will be released.
-    if (buildCommand) {
-        logger.log("Running the build command");
-        execFileSync("bash", ["-euo", "pipefail", "-c", buildCommand], {
-            cwd,
-            env: { ...env, RELEASE_VERSION: nextRelease.version, RELEASE_TAG: nextRelease.gitTag },
-            stdio: "inherit",
-        });
     }
 
     // A beta leaves both files alone: its notes are the draft of the stable

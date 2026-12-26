@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { generateNotes, prepare, verifyConditions } from "../plugin.mjs";
+import { generateNotes, prepare, verifyConditions, verifyRelease } from "../plugin.mjs";
 
 // semantic-release generates the notes a second time once a prepare step has
 // made a commit -- and by then .release/next.md is empty. What it generates
@@ -40,4 +40,11 @@ test("the notes generated after the release commit still hold the hand-written p
     assert.equal(second, first);
     assert.equal(readFileSync(summary, "utf8").match(/^# v1\.0\.1$/gm).length, 1);
     assert.equal(readFileSync(output, "utf8"), "next=v1.0.1\n");
+});
+
+test("a release of another version than the built one is refused", async () => {
+    const context = { cwd: tmpdir(), branch: { name: "dev", prerelease: true }, nextRelease: { gitTag: "v1.0.2" } };
+    await assert.rejects(verifyRelease({ builtTag: "v1.0.1" }, context), { code: "EBUILTVERSION" });
+    await verifyRelease({ builtTag: "v1.0.2" }, context);
+    await verifyRelease({ builtTag: "" }, context);
 });

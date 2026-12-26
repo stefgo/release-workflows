@@ -18,7 +18,7 @@ const {
     RELEASE_BREAKING: breaking = "minor",
     RELEASE_NPM_PUBLISH: npmPublish,
     RELEASE_NAME: releaseName,
-    RELEASE_BUILD_COMMAND: buildCommand,
+    RELEASE_BUILT_TAG: builtTag,
 } = process.env;
 const versionFiles = list(process.env.RELEASE_VERSION_FILES);
 const assets = list(process.env.RELEASE_ASSETS);
@@ -69,7 +69,7 @@ export default {
             : []),
         [
             plugin,
-            { bump, versionFiles, buildCommand, notes: { preset: "conventionalcommits", presetConfig: { types: sections } } },
+            { bump, versionFiles, builtTag, notes: { preset: "conventionalcommits", presetConfig: { types: sections } } },
         ],
         [
             "@semantic-release/git",
