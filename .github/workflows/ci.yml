@@ -21,3 +21,26 @@ jobs:
             # The configuration is a module that runs; a typo in it would
             # otherwise first show in a project's release.
             - run: node -e "import('./release.config.mjs')"
+
+    # The action the way a project uses it, and its question to GitHub with a
+    # real token: about an old version, whose answer does not change.
+    newest-tag:
+        name: Newest tag
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v7
+            - id: newest
+              uses: ./newest-tag
+            - name: A branch moves no version tag
+              env:
+                  ANSWER: ${{ steps.newest.outputs.latest }} ${{ steps.newest.outputs.minor }}
+              run: '[ "$ANSWER" = "false false" ]'
+            - name: An older version moves its own short tag only
+              env:
+                  TOKEN: ${{ github.token }}
+              run: |
+                  GITHUB_REPOSITORY=stefgo/keepalived-status-monitor GITHUB_REF=refs/tags/v1.2.0 GITHUB_OUTPUT=answer \
+                      node newest-tag/newest.mjs
+                  [ "$(paste -sd ' ' answer)" = "latest=false minor=true" ]

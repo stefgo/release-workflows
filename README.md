@@ -80,8 +80,8 @@ The rest, as far as it applies and is missing:
 
 - **Library:** check out the tag, `npm ci`, `npm publish --tag latest` (`--tag beta` for a
   beta). This needs a token that may write packages.
-- **Image:** `gh workflow run build.yml --ref <tag>`. Not once a newer version is out: the
-  build would set `latest` back.
+- **Image:** `gh workflow run build.yml --ref <tag>`. If a newer version is out already,
+  see afterwards that `latest` still means that one: [Image tags](#image-tags).
 - **Stable version:** bring `dev` up to the release commit, or merge `main` into it.
 
 The run keeps the notes as the artifact `release-notes` and what was built as
@@ -162,12 +162,48 @@ Next to it the project needs `.release/next.md` (start from
 [`templates/next.md`](templates/next.md)) and, if it wants one, `.release/footer.md`. It
 needs no `release` entry in `package.json` and none of the semantic-release packages.
 
+### Image tags
+
+`latest` belongs to the newest stable version and `1.3` to the newest of 1.3, also when an
+older tag is built again. The action `newest-tag` compares the tag being built with all
+version tags of the project; the job that publishes the image asks it right before the tags
+are computed:
+
+```yaml
+- name: Compare with the other versions
+  id: newest
+  uses: stefgo/release-workflows/newest-tag@v1
+
+- name: Extract Docker metadata
+  uses: docker/metadata-action@v6
+  with:
+      images: ${{ env.IMAGE }}
+      # Off, or the action sets latest for every stable tag by itself.
+      flavor: latest=false
+      tags: |
+          type=semver,pattern={{version}}
+          type=semver,pattern={{major}}.{{minor}},enable=${{ steps.newest.outputs.minor }}
+          type=raw,value=latest,enable=${{ steps.newest.outputs.latest }}
+```
+
+If the tags cannot be read, the job fails and nothing is tagged.
+
+A build on a tag uses the `build.yml` of that tag. One from before the project asked
+`newest-tag` still moves `latest` back. To repair that, build the newest version again:
+`gh workflow run build.yml --ref <newest tag>`. To compare, both lines must show the same
+digest:
+
+```bash
+docker buildx imagetools inspect <image>:latest | grep -m1 Digest
+docker buildx imagetools inspect <image>:<newest version> | grep -m1 Digest
+```
+
 ## Changing this repository
 
 `npm test` runs the tests; the rules between `main` and `dev` are tested against real
 throwaway repositories.
 
-The projects call `@v1`, and both workflows check this repository out at `v1` as well. A
+The projects call `@v1`, the action `newest-tag` included, and both workflows check this repository out at `v1` as well. A
 change reaches them when the tag is moved:
 
 ```bash

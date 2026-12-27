@@ -1,0 +1,28 @@
+name: Newest tag
+description: "Says whether the tag being built is the newest version, and so may move latest and the short version tag of an image"
+
+# For the publish job of a project's build.yml, right before the image tags are
+# computed: a version released during the build counts as well. Needs no
+# checkout. See "Image tags" in the README.
+inputs:
+    token:
+        description: "A token that may read the repository"
+        default: ${{ github.token }}
+
+outputs:
+    latest:
+        description: "true for the highest stable version of all"
+        value: ${{ steps.newest.outputs.latest }}
+    minor:
+        description: "true for the highest stable version of its major.minor"
+        value: ${{ steps.newest.outputs.minor }}
+
+runs:
+    using: composite
+    steps:
+        # Plain Node, which every GitHub runner has.
+        - id: newest
+          shell: bash
+          env:
+              TOKEN: ${{ inputs.token }}
+          run: node "$GITHUB_ACTION_PATH/newest.mjs"

@@ -5,42 +5,17 @@
 //   rescue.mjs explain   after a failure: what exists and how to finish it
 //   rescue.mjs nothing   semantic-release found nothing to release
 
-import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
 import { BETA_BRANCH, STABLE_BRANCH } from "./lib/checks.mjs";
+import { ask, remoteGit } from "./lib/remote.mjs";
 import { explain, markdown, nothingReleased, unanswered } from "./lib/rescue.mjs";
 import { list } from "./lib/version.mjs";
 
 const { env } = process;
 const repo = env.GITHUB_REPOSITORY;
 const branch = env.GITHUB_REF_NAME;
-const remote = `${env.GITHUB_SERVER_URL || "https://github.com"}/${repo}.git`;
-const wait = Number(env.RESCUE_WAIT_MS ?? 5000);
-
-// The token goes in through the environment: as part of the address it would
-// be in the message of every error.
-const gitEnv = {
-    ...env,
-    GIT_TERMINAL_PROMPT: "0",
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: "http.extraHeader",
-    GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${env.RELEASE_TOKEN}`).toString("base64")}`,
-};
-const git = (...args) =>
-    execFileSync("git", args, { env: gitEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-
-// A release often stops because GitHub does, so one refusal is not an answer.
-async function ask(question) {
-    for (let attempt = 1; ; attempt++) {
-        try {
-            return await question();
-        } catch (error) {
-            if (attempt === 3) throw error;
-            await sleep(wait);
-        }
-    }
-}
+const { remote, git, refs } = remoteGit({ repo, server: env.GITHUB_SERVER_URL, token: env.RELEASE_TOKEN });
+const wait = Number(env.ASK_WAIT_MS ?? 5000);
 
 function contains(commit, ancestor) {
     try {
@@ -50,12 +25,6 @@ function contains(commit, ancestor) {
         if (error.status === 1) return false;
         throw error;
     }
-}
-
-// The remote's branches and the tag, by name.
-function refs(...names) {
-    const lines = git("ls-remote", remote, ...names).split("\n").filter(Boolean);
-    return Object.fromEntries(lines.map((line) => line.split("\t").reverse()));
 }
 
 async function findRelease(tag) {
@@ -76,7 +45,7 @@ async function lookUp(tag) {
         const answer = refs(head, dev, `refs/tags/${tag}`);
         git("fetch", "--quiet", "--no-tags", remote, ...Object.values(answer));
         return answer;
-    });
+    }, wait);
     const tagHash = found[`refs/tags/${tag}`];
     const subject = `chore(release): ${tag.slice(1)} [skip ci]`;
     const commit = git("log", "--format=%H %s", `${env.GITHUB_SHA}..${found[head]}`)
@@ -93,7 +62,7 @@ async function lookUp(tag) {
     let draftId;
     if (tagHash) {
         try {
-            const page = await ask(() => findRelease(tag));
+            const page = await ask(() => findRelease(tag), wait);
             release = !page ? "none" : page.draft ? "draft" : "published";
             draftId = page?.id;
         } catch (error) {
@@ -140,7 +109,7 @@ async function nothing() {
     let stale = false;
     try {
         const head = `refs/heads/${branch}`;
-        const hash = await ask(() => refs(head)[head]);
+        const hash = await ask(() => refs(head)[head], wait);
         stale = Boolean(hash) && hash !== git("rev-parse", "HEAD");
     } catch (error) {
         console.log(`The branch could not be looked up: ${error.message}`);
