@@ -262,7 +262,7 @@ jobs:
                   DRY_RUN_FLAG: ${{ inputs.dry_run && '--dry-run' || '' }}
               run: |
                   "$GITHUB_WORKSPACE/tooling/node_modules/.bin/semantic-release" \
-                      --extends "$GITHUB_WORKSPACE/tooling/release.config.mjs" $DRY_RUN_FLAG
+                      --extends "$GITHUB_WORKSPACE/tooling/release.config.mjs" ${DRY_RUN_FLAG:+"$DRY_RUN_FLAG"}
 
             # `next` is written as soon as a version is found, in a dry run too.
             # Fails the job unless it is a dry run. Also reached by a re-run on
