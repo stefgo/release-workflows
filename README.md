@@ -133,6 +133,10 @@ jobs:
             build_workflow: build.yml
 ```
 
+The release job needs `contents: write`, with `build_workflow` also `actions: write`, and
+with `npm_publish` also `packages: write`. Nothing else: it writes no comments and no
+issues.
+
 What differs between projects is an input of the called workflow:
 
 | Input | For | Meaning |
