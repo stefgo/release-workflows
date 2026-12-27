@@ -160,9 +160,9 @@ export function createProject(t) {
         commit,
         runEnv,
         // Pushes the branch and releases from it the way release.yml does.
-        release: (server, variables = {}) => {
+        release: (server, variables = {}, options = []) => {
             git("push", "--quiet", "--tags", "origin", "HEAD");
-            return node("node_modules/semantic-release/bin/semantic-release.js", ["--extends", join(ROOT, "release.config.mjs")], {
+            return node("node_modules/semantic-release/bin/semantic-release.js", ["--extends", join(ROOT, "release.config.mjs"), ...options], {
                 ...runEnv(server),
                 GITHUB_TOKEN: TOKEN,
                 RELEASE_VERSION_FILES: "manifest.json",

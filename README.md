@@ -204,8 +204,11 @@ docker buildx imagetools inspect <image>:<newest version> | grep -m1 Digest
 
 ## Changing this repository
 
-`npm test` runs the tests; the rules between `main` and `dev` are tested against real
-throwaway repositories.
+`npm test` runs the tests. Whole releases are among them: the real semantic-release, on a
+throwaway repository and against a server that answers for GitHub and npm
+([`testing/project.mjs`](testing/project.mjs)). The shell steps are taken from `release.yml`
+itself. What only GitHub can show -- permissions, conditions, what one job hands to the next
+-- takes a dry run in a project after `v1` is moved.
 
 The projects call `@v1`, the action `newest-tag` included, and both workflows check this repository out at `v1` as well. A
 change reaches them when the tag is moved:
