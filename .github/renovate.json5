@@ -7,17 +7,4 @@
   // moved by hand (see README). The Dependency Overview in renovate-config says
   // when main is ahead of v1.
   extends: ["github>stefgo/renovate-config"],
-  // npm 12 refuses to fetch the npm package that @semantic-release/npm brings
-  // (EALLOWREMOTE), so the lock file could not be refreshed. @semantic-release/npm
-  // asks for npm 11 anyway.
-  constraints: {
-    npm: "^11",
-  },
-  packageRules: [
-    {
-      description: "Renovate offers to raise the constraint above; it stays at 11 until @semantic-release/npm takes npm 12.",
-      matchPackageNames: ["npm"],
-      allowedVersions: "<12",
-    },
-  ],
 }
