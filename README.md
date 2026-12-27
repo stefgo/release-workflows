@@ -54,6 +54,39 @@ have to contain each other's releases. Three rules follow, and each is checked:
 The check cannot see a squash whose beta was of a higher version than the one being
 released; the warning is all it can give there.
 
+## When a release stops halfway
+
+A release is made in this order: the commit, the tag, the npm package (libraries), the
+GitHub release, the image. The commit and the tag cannot be taken back by the workflow, so a
+failure in between leaves a part of the release behind. The run then says in its summary
+what exists and gives the commands that finish it, filled in for the project.
+
+**Do not use "Re-run failed jobs", and do not force a version with `bump`.** A re-run takes
+the old commit and finds nothing to release; a forced step makes a second version and leaves
+the first without a release.
+
+Should the run not have got as far as its summary, look for the commit
+`chore(release): x.y.z` on the branch, for the tag and for the release, drafts included:
+
+| What exists | What to do |
+|---|---|
+| Neither commit nor tag | Fix the cause and start the release again. |
+| The commit, no tag | `git revert` the release commit, push, start the release again. The revert brings `.release/next.md` back, and the version stays the same. |
+| The tag, no release | `gh release create <tag> --verify-tag --notes-file <file>`, with the files of `release_assets` and, for a beta, `--prerelease --latest=false`. Then the rest below. |
+| The tag and a draft | Delete the draft, the tag stays. Then as without a release. |
+| The tag and the release | Only the rest below. |
+
+The rest, as far as it applies and is missing:
+
+- **Library:** check out the tag, `npm ci`, `npm publish --tag latest` (`--tag beta` for a
+  beta). This needs a token that may write packages.
+- **Image:** `gh workflow run build.yml --ref <tag>`. Not once a newer version is out: the
+  build would set `latest` back.
+- **Stable version:** bring `dev` up to the release commit, or merge `main` into it.
+
+The run keeps the notes as the artifact `release-notes` and what was built as
+`release-build`, both for seven days. After that the notes are in `CHANGELOG.md`.
+
 ## Using it in a project
 
 `.github/workflows/release.yml` of the project:

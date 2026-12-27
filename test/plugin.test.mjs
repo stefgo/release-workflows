@@ -18,9 +18,11 @@ test("the notes generated after the release commit still hold the hand-written p
 
     const summary = join(cwd, "summary.md");
     const output = join(cwd, "output");
+    const notes = join(cwd, "kept/notes.md");
+    writeFileSync(join(cwd, ".release/footer.md"), "Image {{version}}\n");
     const context = {
         cwd,
-        env: { GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output },
+        env: { GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, RELEASE_NOTES_FILE: notes },
         branch: { name: "main" },
         commits: [],
         lastRelease: { gitTag: "v1.0.0", version: "1.0.0" },
@@ -40,6 +42,7 @@ test("the notes generated after the release commit still hold the hand-written p
     assert.equal(second, first);
     assert.equal(readFileSync(summary, "utf8").match(/^# v1\.0\.1$/gm).length, 1);
     assert.equal(readFileSync(output, "utf8"), "next=v1.0.1\n");
+    assert.equal(readFileSync(notes, "utf8"), `${first.trim()}\n\nImage 1.0.1\n`);
 });
 
 test("a release of another version than the built one is refused", async () => {

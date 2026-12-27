@@ -167,7 +167,8 @@ jobs:
                   path: ${{ runner.temp }}/release-build
                   include-hidden-files: true
                   if-no-files-found: error
-                  retention-days: 1
+                  # Long enough to finish a release that stopped halfway by hand.
+                  retention-days: 7
 
     # No permissions block: the job takes what the calling job grants, and a
     # project without an image to build need not grant actions: write.
@@ -257,32 +258,21 @@ jobs:
                   RELEASE_BUILT_TAG: ${{ needs.version.outputs.next }}
                   RELEASE_ASSETS: ${{ inputs.release_assets }}
                   RELEASE_NAME: ${{ inputs.release_name }}
+                  RELEASE_NOTES_FILE: ${{ runner.temp }}/release-notes/notes.md
                   DRY_RUN_FLAG: ${{ inputs.dry_run && '--dry-run' || '' }}
               run: |
                   "$GITHUB_WORKSPACE/tooling/node_modules/.bin/semantic-release" \
                       --extends "$GITHUB_WORKSPACE/tooling/release.config.mjs" $DRY_RUN_FLAG
 
-            # A dry run that finds nothing is not a failure, but a green run
-            # with an empty summary would not say what it found either.
+            # `next` is written as soon as a version is found, in a dry run too.
+            # Fails the job unless it is a dry run. Also reached by a re-run on
+            # a branch that has moved on, which rescue.mjs tells apart.
             - name: Nothing to release
-              if: ${{ inputs.dry_run && steps.release.outputs.next == '' }}
-              run: |
-                  {
-                      echo "# Dry run: nothing to release"
-                      echo
-                      echo "No commit since the last release calls for a version: with \`bump: auto\` only \`feat\`, \`fix\`, \`perf\` and \`revert\` do."
-                      echo "Choose \`patch\`, \`minor\` or \`major\` to release regardless of the commit types."
-                  } >> "$GITHUB_STEP_SUMMARY"
-
-            # The tag is written by the success step of plugin.mjs, which does
-            # not run in a dry run and not when nothing was released.
-            - name: No release was produced
-              if: ${{ !inputs.dry_run && steps.release.outputs.tag == '' }}
-              run: |
-                  echo "::error::No release-worthy commits were found."
-                  echo "With bump: auto only feat:, fix:, perf: and revert: produce a version."
-                  echo "Choose patch, minor or major to release regardless of the commit types."
-                  exit 1
+              if: ${{ steps.release.outputs.next == '' }}
+              working-directory: project
+              env:
+                  DRY_RUN: ${{ inputs.dry_run }}
+              run: node "$GITHUB_WORKSPACE/tooling/rescue.mjs" nothing
 
             # The stable release empties .release/next.md and commits on main.
             # Notes written on dev before main is merged back would collide with
@@ -309,6 +299,7 @@ jobs:
             # tag ref, so that github.ref there is refs/tags/... and the rules
             # for version tags and latest apply.
             - name: Build for the new tag
+              id: build
               if: ${{ steps.release.outputs.tag != '' && inputs.build_workflow != '' }}
               env:
                   GH_TOKEN: ${{ github.token }}
@@ -339,16 +330,30 @@ jobs:
                   echo "Watching $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
                   gh run watch "$run_id" --exit-status
 
-            # The tag cannot be taken back from here, so say plainly what exists
-            # and what does not, instead of leaving a red job to be interpreted.
+            # The commit and the tag cannot be taken back from here, and either
+            # may exist without what follows it. `next` and not `tag`: the tag
+            # output is only written once everything is published.
+            - name: Keep the notes of a half-finished release
+              id: notes
+              if: ${{ (failure() || cancelled()) && !inputs.dry_run && steps.release.outputs.next != '' }}
+              uses: actions/upload-artifact@v7
+              with:
+                  name: release-notes
+                  path: ${{ runner.temp }}/release-notes/notes.md
+                  if-no-files-found: error
+                  retention-days: 7
+                  # A second attempt has notes of its own.
+                  overwrite: true
+
             - name: Explain a half-finished release
-              if: ${{ failure() && steps.release.outputs.tag != '' }}
+              if: ${{ (failure() || cancelled()) && !inputs.dry_run && steps.release.outputs.next != '' }}
+              working-directory: project
               env:
-                  TAG: ${{ steps.release.outputs.tag }}
+                  RELEASE_NEXT: ${{ steps.release.outputs.next }}
+                  RELEASE_NPM_PUBLISH: ${{ inputs.npm_publish }}
+                  RELEASE_ASSETS: ${{ inputs.release_assets }}
+                  RELEASE_NAME: ${{ inputs.release_name }}
                   BUILD_WORKFLOW: ${{ inputs.build_workflow }}
-              run: |
-                  echo "::error::$TAG exists as a tag, a GitHub release and a changelog entry, but a later step failed."
-                  if [ -n "$BUILD_WORKFLOW" ]; then
-                      echo "Fix the cause, then re-run the build on the tag: gh workflow run $BUILD_WORKFLOW --ref $TAG"
-                  fi
-                  echo "No second release is needed -- the version is already created."
+                  BUILT: ${{ steps.build.outcome == 'success' }}
+                  NOTES_SAVED: ${{ steps.notes.outcome == 'success' }}
+              run: node "$GITHUB_WORKSPACE/tooling/rescue.mjs" explain

@@ -5,8 +5,8 @@
 // and leaves it for the second to commit.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import SemanticReleaseError from "@semantic-release/error";
 import { generateNotes as generateCommitNotes } from "@semantic-release/release-notes-generator";
@@ -79,9 +79,14 @@ export async function generateNotes({ notes: notesConfig, bump }, context) {
     const notes = composeNotes(commits, written);
     if (reported.has(nextRelease.gitTag)) return notes;
     reported.add(nextRelease.gitTag);
+    const footer = renderFooter(read(cwd, messages.FOOTER_FILE), nextRelease);
 
+    // The text of the release page, for finishing a release by hand.
+    if (env.RELEASE_NOTES_FILE) {
+        mkdirSync(dirname(env.RELEASE_NOTES_FILE), { recursive: true });
+        writeFileSync(env.RELEASE_NOTES_FILE, `${[notes.trim(), footer].filter(Boolean).join("\n\n")}\n`);
+    }
     if (env.GITHUB_STEP_SUMMARY) {
-        const footer = renderFooter(read(cwd, messages.FOOTER_FILE), nextRelease);
         const summary = [
             options.dryRun ? `# Dry run: ${nextRelease.gitTag}` : `# ${nextRelease.gitTag}`,
             options.dryRun ? "Nothing was committed, tagged or published." : "",
