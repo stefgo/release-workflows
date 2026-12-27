@@ -49,7 +49,10 @@ const sections = [
 ];
 
 export default {
-    branches: [STABLE_BRANCH, { name: BETA_BRANCH, prerelease: "beta" }],
+    // Without a channel a beta goes to one named after the branch, and on npm that
+    // is the dist-tag. Change it only while no beta is open: semantic-release
+    // looks for the last one in this channel.
+    branches: [STABLE_BRANCH, { name: BETA_BRANCH, prerelease: "beta", channel: "beta" }],
     plugins: [
         // feat raises the minor position, fix, perf and revert the patch
         // position. An application reserves the major position for a decision
