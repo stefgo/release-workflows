@@ -111,3 +111,34 @@ test("the preflight refuses a beta while dev lacks the last stable version", asy
     assert.equal(result.code, 1);
     assert.match(result.log, /v1\.0\.1 was released from 'main'/);
 });
+
+const allSteps = Object.values(jobs).flatMap(({ steps }) => steps);
+const uses = (action) => allSteps.filter((step) => step.uses?.startsWith(`${action}@`));
+
+// The build runs code from elsewhere; next to a token that may write it could
+// take the token.
+test("what the project builds runs in the one job that may only read", () => {
+    assert.deepEqual(jobs.build.permissions, { contents: "read" });
+    assert.doesNotMatch(JSON.stringify(jobs.build), /secrets\.|github\.token|RELEASE_TOKEN/);
+    const builds = Object.keys(jobs).filter((name) => JSON.stringify(jobs[name].steps).includes("inputs.build_command"));
+    assert.deepEqual(builds, ["build"]);
+    // The release job takes no script of the project along when it publishes.
+    const release = jobs.release.steps.find(({ id }) => id === "release");
+    assert.equal(release.env.NPM_CONFIG_IGNORE_SCRIPTS, "${{ inputs.npm_publish }}");
+});
+
+test("no job leaves a token or a cache behind for another", () => {
+    assert.equal(uses("actions/checkout").length, 6);
+    for (const step of uses("actions/checkout")) assert.equal(step.with["persist-credentials"], false);
+    assert.equal(uses("actions/setup-node").length, 3);
+    for (const step of uses("actions/setup-node")) assert.equal(step.with["package-manager-cache"], false);
+});
+
+// `tag` is only written once everything is published: asked for that, the steps
+// would stay silent in the very case they are for.
+test("a release that stops halfway is explained, whatever it had published", () => {
+    const halfway = "${{ (failure() || cancelled()) && !inputs.dry_run && steps.release.outputs.next != '' }}";
+    for (const name of ["Keep the notes of a half-finished release", "Explain a half-finished release"]) {
+        assert.equal(jobs.release.steps.find((step) => step.name === name)?.if, halfway, name);
+    }
+});

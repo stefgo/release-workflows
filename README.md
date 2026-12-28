@@ -207,11 +207,13 @@ docker buildx imagetools inspect <image>:<newest version> | grep -m1 Digest
 `npm test` runs the tests. Whole releases are among them: the real semantic-release, on a
 throwaway repository and against a server that answers for GitHub and npm
 ([`testing/project.mjs`](testing/project.mjs)). The shell steps are taken from `release.yml`
-itself. What only GitHub can show -- permissions, conditions, what one job hands to the next
--- takes a dry run in a project after `v1` is moved.
+itself, and the tests hold what must not be loosened by accident: the build may only read, and
+a release that stops halfway is explained. What only GitHub can show -- how it applies the
+permissions and conditions, what one job hands to the next -- takes a dry run in a project
+after `v1` is moved.
 
-The projects call `@v1`, the action `newest-tag` included, and both workflows check this repository out at `v1` as well. A
-change reaches them when the tag is moved:
+The projects call `@v1`, the action `newest-tag` included, and both workflows check this
+repository out at `v1` as well. A change reaches them when the tag is moved:
 
 ```bash
 git tag -f v1 && git push -f origin v1
