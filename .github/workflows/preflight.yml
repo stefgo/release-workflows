@@ -15,7 +15,7 @@ jobs:
 
         steps:
             - name: Checkout the project
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   path: project
                   # The history check compares tags.
@@ -25,7 +25,7 @@ jobs:
             # A called workflow cannot ask which ref it was called at, so the
             # line is named here. v1 is moved with every compatible change.
             - name: Checkout the release tooling
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   repository: stefgo/release-workflows
                   ref: v1
@@ -33,7 +33,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up Node
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version-file: tooling/.nvmrc
 
