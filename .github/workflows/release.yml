@@ -74,7 +74,7 @@ jobs:
 
         steps:
             - name: Checkout the project
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   path: project
                   fetch-depth: 0
@@ -82,7 +82,7 @@ jobs:
 
             # See preflight.yml for the ref.
             - name: Checkout the release tooling
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: stefgo/release-workflows
                   ref: v1
@@ -91,7 +91,7 @@ jobs:
 
             # No cache in a job that may write: a build could have filled it.
             - name: Set up Node
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: tooling/.nvmrc
                   package-manager-cache: false
@@ -124,13 +124,13 @@ jobs:
 
         steps:
             - name: Checkout the project
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   path: project
                   persist-credentials: false
 
             - name: Checkout the release tooling
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: stefgo/release-workflows
                   ref: v1
@@ -138,7 +138,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up Node
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: tooling/.nvmrc
                   package-manager-cache: false
@@ -161,7 +161,7 @@ jobs:
               run: node "$GITHUB_WORKSPACE/tooling/build.mjs" build "$RUNNER_TEMP/release-build"
 
             - name: Hand over what was built
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: release-build
                   path: ${{ runner.temp }}/release-build
@@ -189,7 +189,7 @@ jobs:
 
         steps:
             - name: Checkout the project
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   path: project
                   # semantic-release needs the full history and all tags to find
@@ -200,7 +200,7 @@ jobs:
 
             # See preflight.yml for the ref.
             - name: Checkout the release tooling
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: stefgo/release-workflows
                   ref: v1
@@ -208,7 +208,7 @@ jobs:
                   persist-credentials: false
 
             - name: Set up Node
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: tooling/.nvmrc
                   package-manager-cache: false
@@ -220,7 +220,7 @@ jobs:
             # Only the files the project names, whatever else was handed over.
             - name: Fetch what was built
               if: ${{ needs.build.result == 'success' }}
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: release-build
                   path: ${{ runner.temp }}/release-build
@@ -336,7 +336,7 @@ jobs:
             - name: Keep the notes of a half-finished release
               id: notes
               if: ${{ (failure() || cancelled()) && !inputs.dry_run && steps.release.outputs.next != '' }}
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: release-notes
                   path: ${{ runner.temp }}/release-notes/notes.md
